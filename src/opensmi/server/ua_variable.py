@@ -104,10 +104,11 @@ class UaVariable(NotificationForwarderMixin, UaObject, Generic[_VariableType]):
     Parent and children always agree. Each write is checked once, at the parent: a write to the parent runs its
     `write_check`, a write to a child runs the parent's `write_check` on the merged value, so a
     ``write_check_callback`` always sees the whole structure. Before that, a write to a child must have the child's
-    VariantType, as for any other variable; another one is refused with ``BadTypeMismatch``. A refused write changes
-    no node. After a passed check, the written node, its ancestors and its descendants get their values in one call
-    with one ``SourceTimestamp`` and the status of the write. A bad status has no value and is not checked; written
-    to any node, it reaches every node of the complex variable. This holds for writes
+    VariantType, as for any other variable, and be an array exactly where the field is a list; another write is
+    refused with ``BadTypeMismatch``. A refused write changes no node. After a passed check, the written node, its
+    ancestors and its descendants get their values in one call with one ``SourceTimestamp`` and the status of the
+    write. A bad status has no value and is not checked; written to any node, it reaches every node of the complex
+    variable. This holds for writes
     through `write` and for external OPC UA writes; a write that bypasses the access control (for example one
     to the node of a child with plain asyncua inside the server) leaves them out of step. A ``write_check_callback``
     only checks and must not write any variable: a write to the same complex variable hangs.
@@ -327,14 +328,17 @@ class UaVariable(NotificationForwarderMixin, UaObject, Generic[_VariableType]):
         return changes
 
     def _check_variant_type(self, variant: ua.Variant) -> None:
-        """Refuse a write to a child whose VariantType is not the one the server writes to the child.
+        """Refuse a write to a child whose VariantType or shape is not the one the server writes to the child.
 
-        asyncua refuses such a write for the child itself, as for any variable, but only after the ancestors have
-        taken the merged value. So the child checks it before `_check_at_root` merges the value into the structure.
+        asyncua refuses another VariantType for the child itself, as for any variable, but only after the ancestors
+        have taken the merged value; an array for a scalar field, or a scalar for a list field, it does not refuse at
+        all. Either would leave a structure that cannot be encoded or that clients see without the field. So the child
+        checks both before `_check_at_root` merges the value into the structure.
 
-        :raises ua.UaStatusCodeError: ``BadTypeMismatch`` if the VariantType differs.
+        :raises ua.UaStatusCodeError: ``BadTypeMismatch`` if the VariantType or the shape differs.
         """
-        if variant.VariantType != self._initial_value.VariantType:
+        expected = self._initial_value
+        if variant.VariantType != expected.VariantType or variant.is_array != expected.is_array:
             raise ua.UaStatusCodeError(StatusCodes.BadTypeMismatch)
 
     async def _check_at_root(self, value: object) -> None:

@@ -411,8 +411,20 @@ async def test_an_external_write_of_another_type_is_refused_with_its_status(empt
         (("Id",), ua.Variant(4711)),
         (("Weights",), ua.Variant([1, 2])),
         (("Id",), ua.Variant()),
+        # the right VariantType, but an array for a scalar field or a scalar for a list field
+        (("Size", "Length"), ua.Variant([1.0, 2.0], ua.VariantType.Double)),
+        (("Weights",), ua.Variant(5.0, ua.VariantType.Double)),
     ],
-    ids=["int-without-type", "int32", "string", "int-to-a-string-child", "int-list", "null-to-a-string-child"],
+    ids=[
+        "int-without-type",
+        "int32",
+        "string",
+        "int-to-a-string-child",
+        "int-list",
+        "null-to-a-string-child",
+        "array-to-a-scalar-child",
+        "scalar-to-a-list-child",
+    ],
 )
 @pytest.mark.asyncio
 async def test_an_external_write_of_another_type_to_a_child_changes_no_node(
