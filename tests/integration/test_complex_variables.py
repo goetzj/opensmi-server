@@ -402,6 +402,37 @@ async def test_an_external_write_of_another_type_is_refused_with_its_status(empt
     assert await snapshot(current) == before
 
 
+@pytest.mark.parametrize(
+    ("path", "value"),
+    [
+        (("Size", "Length"), ua.Variant(95)),  # a Python int without a type goes as Int64
+        (("Size", "Length"), ua.Variant(95, ua.VariantType.Int32)),
+        (("Size", "Length"), ua.Variant("abc", ua.VariantType.String)),
+        (("Id",), ua.Variant(4711)),
+        (("Weights",), ua.Variant([1, 2])),
+        (("Id",), ua.Variant()),
+    ],
+    ids=["int-without-type", "int32", "string", "int-to-a-string-child", "int-list", "null-to-a-string-child"],
+)
+@pytest.mark.asyncio
+async def test_an_external_write_of_another_type_to_a_child_changes_no_node(
+    empty_server, path: tuple[str, ...], value: ua.Variant
+) -> None:
+    current = (await empty_server.add_machine(PartMachine())).parameter_set.Current
+    before = await snapshot(current)
+    child = current
+    for name in path:
+        child = child[name]
+
+    async with Client(url(empty_server)) as client:
+        node = client.get_node(child.ua_node.nodeid)
+        with pytest.raises(ua.UaStatusCodeError) as refused:
+            await node.write_value(value)
+
+    assert refused.value.code == ua.StatusCodes.BadTypeMismatch
+    assert await snapshot(current) == before
+
+
 @pytest.mark.asyncio
 async def test_children_inherit_the_access_of_the_parent(empty_server) -> None:
     parameters = (await empty_server.add_machine(PartMachine())).parameter_set

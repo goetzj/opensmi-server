@@ -109,12 +109,14 @@ The variable and its children always agree:
 - A bad status (e.g. `BadNoCommunication`, see [Bad status](#bad-status)) has no value and is not checked. Written to
   the variable or to any child, it reaches the variable and all its children, and none of them has a value.
 - Every write is checked once, by the variable that holds the whole structure, on the whole new structure. Its
-  `write_check_callback` therefore also sees writes to a child and can check rules across fields. A refused write
-  changes nothing. A `write_check_callback` only checks: it must not write any variable.
+  `write_check_callback` therefore also sees writes to a child and can check rules across fields. Before that, a
+  write to a child must have the child's type, as for any other variable: e.g. a Python `int` that a client sends
+  without a type (as Int64) to a `float` field is refused with `BadTypeMismatch`. A refused write changes nothing. A
+  `write_check_callback` only checks: it must not write any variable.
 - The children share the access of the variable: `writable`, `bypass_lock` and `minimum_access_level`, also after
   `set_writable()`. They have no `write_check_callback` of their own.
-- While the variable has a bad status, a write to a child is refused with that status, since there is no structure to
-  change. Write the whole structure first.
+- While the variable has a bad status, a write of the child's type to a child is refused with that status, since there
+  is no structure to change. Write the whole structure first.
 
 ## Groups
 

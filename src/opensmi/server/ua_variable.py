@@ -14,6 +14,7 @@ from typing import Any, Generic
 
 from asyncua import ua
 from asyncua.common.node import Node
+from asyncua.ua.status_codes import StatusCodes
 from opensmi.core import Unit
 from opensmi.core.errors import NoValidValueReadError, OutOfRangeError
 from opensmi.core.lifecycle_mixin import lifecycle
@@ -324,6 +325,17 @@ class UaVariable(NotificationForwarderMixin, UaObject, Generic[_VariableType]):
             node = parent
         return changes
 
+    def _check_variant_type(self, variant: ua.Variant) -> None:
+        """Refuse a write to a child whose VariantType is not the one the server writes to the child.
+
+        asyncua refuses such a write for the child itself, as for any variable, but only after the ancestors have
+        taken the merged value. So the child checks it before `_check_at_root` merges the value into the structure.
+
+        :raises ua.UaStatusCodeError: ``BadTypeMismatch`` if the VariantType differs.
+        """
+        if variant.VariantType != self._initial_value.VariantType:
+            raise ua.UaStatusCodeError(StatusCodes.BadTypeMismatch)
+
     async def _check_at_root(self, value: object) -> None:
         """Check a write to a child once, at the root of its complex variable, on the merged value."""
         if self._complex_parent is not None:
@@ -545,16 +557,23 @@ class UaVariable(NotificationForwarderMixin, UaObject, Generic[_VariableType]):
         Not called for a write with a bad status, which has no value: a data source can mark any variable as without
         a valid value, also one that is not ``optional_ok``.
 
+        A child of a complex variable given a ``ua.Variant`` (access control passes the Variant of a client's write)
+        also checks its VariantType, before the value reaches the complex variable.
+
         :raises OutOfRangeError: if ``value`` is not within the range of the variable.
+        :raises ua.UaStatusCodeError: ``BadTypeMismatch`` if ``value`` has another type.
         """
+        variant = value if isinstance(value, ua.Variant) else None
+        if variant is not None:
+            value = variant.Value
         self.logger.debug("write check", value=value)
 
         if value is None and not self.optional_ok and self._initial_value_type is not str:
             msg = f"None is not a valid value for {self.path}!"
             raise OutOfRangeError(msg)
 
-        if isinstance(value, ua.Variant):
-            value = value.Value
+        if variant is not None and self._complex_parent is not None:
+            self._check_variant_type(variant)
 
         # before the callback, which may then rely on the class; None was decided above
         if self._structure is not None and value is not None:

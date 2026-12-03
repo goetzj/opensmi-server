@@ -110,6 +110,24 @@ async def test_a_bad_status_on_a_leaf_reaches_the_whole_complex_variable(empty_s
 
 
 @pytest.mark.asyncio
+async def test_a_client_write_to_a_leaf_of_a_bad_complex_variable_is_refused_with_its_status(empty_server) -> None:
+    current = (await empty_server.add_machine(StatusMachine())).parameter_set.Current
+    await current.write_status(BAD)
+
+    async with Client(url(empty_server)) as client:
+        length = client.get_node(current["Size"]["Length"].ua_node.nodeid)
+        with pytest.raises(ua.UaStatusCodeError) as of_its_type:
+            await length.write_value(ua.Variant(5.0, ua.VariantType.Double))
+        with pytest.raises(ua.UaStatusCodeError) as of_another_type:
+            await length.write_value(5)  # a Python int goes as Int64
+
+    assert of_its_type.value.code == ua.StatusCodes.BadNoCommunication
+    assert of_another_type.value.code == ua.StatusCodes.BadTypeMismatch
+    for node in (current, current["Id"], current["Size"], current["Size"]["Length"]):
+        assert await status_and_value(node) == (ua.StatusCodes.BadNoCommunication, None), node.path
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("status", [ua.StatusCodes.Good, ua.StatusCodes.UncertainLastUsableValue])
 async def test_write_status_refuses_a_status_that_is_not_bad(empty_server, status) -> None:
     speed = (await empty_server.add_machine(StatusMachine())).parameter_set.Speed
