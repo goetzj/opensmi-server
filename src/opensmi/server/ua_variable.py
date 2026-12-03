@@ -103,10 +103,11 @@ class UaVariable(NotificationForwarderMixin, UaObject, Generic[_VariableType]):
 
     Parent and children always agree. Each write is checked once, at the parent: a write to the parent runs its
     `write_check`, a write to a child runs the parent's `write_check` on the merged value, so a
-    ``write_check_callback`` always sees the whole structure. A refused write changes no node. After a passed
-    check, the written node, its ancestors and its descendants get their values in one call with one
-    ``SourceTimestamp`` and the status of the write. A bad status has no value and is not checked; written to any
-    node, it reaches every node of the complex variable. This holds for writes
+    ``write_check_callback`` always sees the whole structure. Before that, a write to a child must have the child's
+    VariantType, as for any other variable; another one is refused with ``BadTypeMismatch``. A refused write changes
+    no node. After a passed check, the written node, its ancestors and its descendants get their values in one call
+    with one ``SourceTimestamp`` and the status of the write. A bad status has no value and is not checked; written
+    to any node, it reaches every node of the complex variable. This holds for writes
     through `write` and for external OPC UA writes; a write that bypasses the access control (for example one
     to the node of a child with plain asyncua inside the server) leaves them out of step. A ``write_check_callback``
     only checks and must not write any variable: a write to the same complex variable hangs.
