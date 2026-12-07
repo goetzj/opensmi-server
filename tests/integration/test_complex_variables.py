@@ -402,6 +402,77 @@ async def test_an_external_write_of_another_type_is_refused_with_its_status(empt
     assert await snapshot(current) == before
 
 
+@pytest.mark.parametrize(
+    ("path", "value"),
+    [
+        (("Size", "Length"), ua.Variant(95)),  # a Python int without a type goes as Int64
+        (("Size", "Length"), ua.Variant(95, ua.VariantType.Int32)),
+        (("Size", "Length"), ua.Variant("abc", ua.VariantType.String)),
+        (("Id",), ua.Variant(4711)),
+        (("Weights",), ua.Variant([1, 2])),
+        (("Id",), ua.Variant()),
+        # the right VariantType, but an array for a scalar field, a scalar for a list field or a list of lists
+        (("Size", "Length"), ua.Variant([1.0, 2.0], ua.VariantType.Double)),
+        (("Weights",), ua.Variant(5.0, ua.VariantType.Double)),
+        (("Weights",), ua.Variant([[1.0, 2.0], [3.0, 4.0]], ua.VariantType.Double)),
+    ],
+    ids=[
+        "int-without-type",
+        "int32",
+        "string",
+        "int-to-a-string-child",
+        "int-list",
+        "null-to-a-string-child",
+        "array-to-a-scalar-child",
+        "scalar-to-a-list-child",
+        "list-of-lists-to-a-list-child",
+    ],
+)
+@pytest.mark.asyncio
+async def test_an_external_write_of_another_type_to_a_child_changes_no_node(
+    empty_server, path: tuple[str, ...], value: ua.Variant
+) -> None:
+    current = (await empty_server.add_machine(PartMachine())).parameter_set.Current
+    before = await snapshot(current)
+    child = current
+    for name in path:
+        child = child[name]
+
+    async with Client(url(empty_server)) as client:
+        node = client.get_node(child.ua_node.nodeid)
+        with pytest.raises(ua.UaStatusCodeError) as refused:
+            await node.write_value(value)
+
+    assert refused.value.code == ua.StatusCodes.BadTypeMismatch
+    assert await snapshot(current) == before
+
+
+@dataclass
+class Counter:
+    name: str = ""
+    count: ua.Int32 = 0  # a plain int, as a default gives it; the field is Int32 all the same
+
+
+@pytest.mark.asyncio
+async def test_a_child_checks_the_type_of_its_field_also_after_a_new_initial_value(empty_server) -> None:
+    machine = await empty_server.add_machine(PartMachine())
+    counter = UaVariable(Counter("a", 5), name="Counter", writable=True, bypass_lock=True)
+    await machine.parameter_set.add(counter)
+    counter.initial_value = Counter("b", 6)  # a plain int again, which asyncua alone takes for Int64
+    count = counter["Count"]
+
+    async with Client(url(empty_server)) as client:
+        node = client.get_node(count.ua_node.nodeid)
+        await node.write_value(ua.Variant(7, ua.VariantType.Int32))
+        before = await snapshot(counter)
+        with pytest.raises(ua.UaStatusCodeError) as refused:
+            await node.write_value(ua.Variant(8))  # a Python int without a type goes as Int64
+
+    assert (await counter.read()).count == await count.read() == 7
+    assert refused.value.code == ua.StatusCodes.BadTypeMismatch
+    assert await snapshot(counter) == before
+
+
 @pytest.mark.asyncio
 async def test_children_inherit_the_access_of_the_parent(empty_server) -> None:
     parameters = (await empty_server.add_machine(PartMachine())).parameter_set

@@ -11,7 +11,9 @@ A dataclass value is a complex variable: the variable holds the whole structure,
 field (`CurrentWorkpiece/Dimensions/Length`), recursively. The browse name of a child is the field name in PascalCase,
 its display name is the field name. A client can read, write or subscribe to a single field, and the structure always
 agrees with its fields. A write is checked once, at the parent, so a `write_check_callback` always sees the whole
-structure. In Python, `variable["Dimensions"]["Length"]` is the child variable.
+structure. Before that, a write to a child must have the child's type: `client.py` writes `Length` as Double, and a
+Python `int` sent without a type (as Int64), or a list, is refused with `BadTypeMismatch`. In Python,
+`variable["Dimensions"]["Length"]` is the child variable.
 
 The parameters also hold a declared group, `Gripper` (a `VariableGroup`, an Object that holds variables), and the
 server adds a group named `station 1: left` to the monitoring at runtime. A name that comes from runtime data is added

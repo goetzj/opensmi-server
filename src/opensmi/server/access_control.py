@@ -222,11 +222,12 @@ class AccessControlAttributeService(AttributeService):
                     # one write at a time per complex variable: a leaf write merges into the parent's current value
                     async with ua_object.tree_lock:
                         try:
-                            value = ua_write_value.Value.Value.Value
+                            # the Variant, not only its value: a child of a complex variable checks its VariantType
+                            variant = ua_write_value.Value.Value
                             # a bad status has no value (asyncua stores null), so there is no value to check
                             status = ua_write_value.Value.StatusCode
                             if status is None or not status.is_bad():
-                                await ua_object.write_check(value)
+                                await ua_object.write_check(variant)
                         except UaStatusCodeError as err:
                             result.append(ua.StatusCode(err.code))
                             continue
