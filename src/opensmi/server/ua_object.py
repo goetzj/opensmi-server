@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Any, final
 
 from asyncua import ua
 from asyncua.common.node import Node
+from asyncua.crypto.permission_rules import UserRole
 from opensmi.core.base_ua_object import BaseUaObject
 from opensmi.core.lifecycle_mixin import LifecycleMixin
 from opensmi.core.protocols import NamespaceProvider
@@ -204,6 +205,10 @@ class UaObject(BaseUaObject["Server"], LifecycleMixin, ReprStrMixin, AbstractUaO
     def access_allowed(self, user: UserAuthorization, *, lock_required: bool | None = None) -> bool:
         if lock_required is None:
             lock_required = not self.bypass_lock
+
+        # unless the lock is bypassed, the object's own level (e.g. of a variable or frame) counts on top of the lock's
+        if lock_required and user.role != UserRole.Admin and user.current_access_level < self.minimum_access_level:
+            return False
 
         return self.lock.access_allowed(user, lock_required=lock_required)
 
